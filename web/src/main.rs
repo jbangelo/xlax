@@ -16,7 +16,13 @@
     )
 )]
 
-#[cfg_attr(not(test), allow(dead_code))]
+mod dom;
 mod state;
 
-fn main() {}
+fn main() {
+    #[cfg(debug_assertions)]
+    console_error_panic_hook::set_once();
+    if let Err(error) = dom::start() {
+        web_sys::console::error_1(&error);
+    }
+}
