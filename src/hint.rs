@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::dictionary::Dictionary;
+use crate::dictionary::{Dictionary, WORD_LEN};
 
 /// The result of a hint request.
 #[derive(Debug, PartialEq, Eq)]
@@ -52,34 +52,41 @@ impl fmt::Display for HintError {
 
 impl std::error::Error for HintError {}
 
-/// The positions (0-based) where `a` and `b` are different, or `None` if
-/// they do not have the same number of letters.
-fn different_positions(a: &str, b: &str) -> Option<Vec<usize>> {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
+/// The position (0-based) of the only byte where `a` and `b` are different,
+/// or `None` if they have different lengths or are not different in exactly
+/// one position. The words are ASCII, so a byte is a letter.
+fn single_difference(a: &str, b: &str) -> Option<usize> {
     if a.len() != b.len() {
         return None;
     }
-    Some((0..a.len()).filter(|&i| a[i] != b[i]).collect())
+    let mut positions = a
+        .bytes()
+        .zip(b.bytes())
+        .enumerate()
+        .filter(|(_, (x, y))| x != y)
+        .map(|(i, _)| i);
+    match (positions.next(), positions.next()) {
+        (Some(i), None) => Some(i),
+        _ => None,
+    }
 }
 
 /// The alphabetically first word that is one letter different from `word`
 /// and one step nearer to POOP. `None` for POOP or an unknown word.
 #[must_use]
 pub fn best_move(dict: &Dictionary, word: &str) -> Option<&'static str> {
-    let (word, steps) = dict.get(word)?;
+    let key = Dictionary::key(word)?;
+    let (_, steps) = dict.get_key(key)?;
     let target = steps.checked_sub(1)?;
-    let letters: Vec<char> = word.chars().collect();
     let mut best: Option<&'static str> = None;
-    for position in 0..letters.len() {
-        for letter in 'A'..='Z' {
-            if letter == letters[position] {
+    for position in 0..WORD_LEN {
+        for letter in b'A'..=b'Z' {
+            if letter == key[position] {
                 continue;
             }
-            let mut candidate = letters.clone();
+            let mut candidate = key;
             candidate[position] = letter;
-            let candidate: String = candidate.into_iter().collect();
-            if let Some((found, s)) = dict.get(&candidate)
+            if let Some((found, s)) = dict.get_key(candidate)
                 && s == target
                 && best.is_none_or(|b| found < b)
             {
@@ -119,7 +126,7 @@ pub fn hint(dict: &Dictionary, words: &[&str]) -> Result<Outcome, HintError> {
         return Err(HintError::NoInput);
     };
     for pair in known.windows(2) {
-        if different_positions(pair[0], pair[1]).is_none_or(|d| d.len() != 1) {
+        if single_difference(pair[0], pair[1]).is_none() {
             return Err(HintError::NotOneLetterApart(pair[0].into(), pair[1].into()));
         }
     }
@@ -128,13 +135,8 @@ pub fn hint(dict: &Dictionary, words: &[&str]) -> Result<Outcome, HintError> {
     }
     let next = best_move(dict, last)
         .expect("every word other than POOP has a best move (checked by tests)");
-    let position = different_positions(last, next)
-        .and_then(|d| d.first().copied())
-        .expect("a best move is one letter different");
-    let letter = next
-        .chars()
-        .nth(position)
-        .expect("position is inside the word");
+    let position = single_difference(last, next).expect("a best move is one letter different");
+    let letter = char::from(next.as_bytes()[position]);
     Ok(Outcome::Hint {
         position: position + 1,
         letter,

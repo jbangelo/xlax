@@ -2,6 +2,13 @@
 
 use std::collections::HashMap;
 
+/// The number of letters in each word.
+pub(crate) const WORD_LEN: usize = 4;
+
+/// A word as capital ASCII bytes. It is on the stack, so making one does not
+/// allocate.
+pub(crate) type Key = [u8; WORD_LEN];
+
 /// The embedded word list, one `WORD,steps` entry per line.
 const WORDS_CSV: &str = include_str!("../data/poople_words.csv");
 
@@ -36,7 +43,7 @@ impl Dictionary {
                 .unwrap_or_else(|| panic!("line {line_number}: expected WORD,steps, got {line:?}"));
             let word = word.trim();
             assert!(
-                word.len() == 4 && word.bytes().all(|b| b.is_ascii_uppercase()),
+                word.len() == WORD_LEN && word.bytes().all(|b| b.is_ascii_uppercase()),
                 "line {line_number}: word {word:?} is not four capital ASCII letters"
             );
             let count = count
@@ -60,14 +67,25 @@ impl Dictionary {
     /// non-ASCII letters into ASCII ones, for example the dotless i into I.)
     #[must_use]
     pub fn get(&self, word: &str) -> Option<(&'static str, u8)> {
-        let word = word.trim();
-        if !word.is_ascii() {
-            return None;
-        }
-        let key = word.to_ascii_uppercase();
-        self.steps
-            .get_key_value(key.as_str())
-            .map(|(&w, &s)| (w, s))
+        self.get_key(Self::key(word)?)
+    }
+
+    /// The stored word and its steps for a key from [`Dictionary::key`].
+    #[must_use]
+    pub(crate) fn get_key(&self, key: Key) -> Option<(&'static str, u8)> {
+        // A key that is not capital ASCII is not UTF-8 or is not stored.
+        let key = std::str::from_utf8(&key).ok()?;
+        self.steps.get_key_value(key).map(|(&w, &s)| (w, s))
+    }
+
+    /// The input trimmed and made capital, or `None` if it is not
+    /// [`WORD_LEN`] ASCII characters.
+    #[must_use]
+    pub(crate) fn key(word: &str) -> Option<Key> {
+        let bytes: Key = word.trim().as_bytes().try_into().ok()?;
+        bytes
+            .is_ascii()
+            .then(|| bytes.map(|b| b.to_ascii_uppercase()))
     }
 
     /// The steps from `word` to POOP. The input is trimmed and made capital.
@@ -132,6 +150,31 @@ mod tests {
         assert_eq!(d.get("\u{131}nch"), None); // dotless i
         assert_eq!(d.get("\u{17f}oup"), None); // long s
         assert_eq!(d.get("pu\u{fb00}"), None); // "ff" ligature
+    }
+
+    #[test]
+    fn key_trims_and_makes_capital() {
+        assert_eq!(Dictionary::key(" boop "), Some(*b"BOOP"));
+    }
+
+    #[test]
+    fn key_rejects_wrong_length() {
+        assert_eq!(Dictionary::key("BOO"), None);
+        assert_eq!(Dictionary::key("CARTS"), None);
+    }
+
+    #[test]
+    fn key_rejects_four_bytes_that_are_not_ascii() {
+        // "AÉB" is 4 bytes: A, two bytes for É, B.
+        assert_eq!(Dictionary::key("A\u{c9}B"), None);
+    }
+
+    #[test]
+    fn get_key_finds_only_stored_capital_keys() {
+        let d = Dictionary::embedded();
+        assert_eq!(d.get_key(*b"BOOP"), Some(("BOOP", 1)));
+        assert_eq!(d.get_key(*b"boop"), None);
+        assert_eq!(d.get_key([0xff; 4]), None);
     }
 
     #[test]
