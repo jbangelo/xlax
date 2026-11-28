@@ -4,6 +4,9 @@
 //! indexes come from the page and are not trusted: an index out of range does
 //! nothing.
 
+use xlaxle::dictionary::Dictionary;
+use xlaxle::hint::{Outcome, hint};
+
 /// The number of letters in a word.
 pub const MAX_LETTERS: usize = 4;
 
@@ -26,6 +29,34 @@ pub fn split_paste(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// What the hint area shows after a press on the hint button.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HintView {
+    /// `word` is the current (last) word; `marked` is the 0-based tile to
+    /// change.
+    Hint {
+        word: String,
+        marked: usize,
+        message: String,
+    },
+    /// The last word is POOP.
+    Done { message: String },
+    /// No hint. `bad_row` is an index into [`State::rows`], or `None` when
+    /// there are no words.
+    Error {
+        message: String,
+        bad_row: Option<usize>,
+    },
+}
+
+/// The non-empty rows, with their indexes into `rows`.
+fn filled(rows: &[String]) -> impl Iterator<Item = (usize, &str)> {
+    rows.iter()
+        .enumerate()
+        .filter(|(_, row)| !row.is_empty())
+        .map(|(index, row)| (index, row.as_str()))
+}
+
 /// The rows of words on the page.
 ///
 /// There is always at least one row, and the last row is always empty: it is
@@ -33,9 +64,13 @@ pub fn split_paste(text: &str) -> Vec<String> {
 ///
 /// Methods that can move the focus return the row to focus, or `None` for no
 /// change.
+///
+/// The hint is removed when the list of non-empty rows changes, so it never
+/// belongs to different words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
     rows: Vec<String>,
+    hint: Option<HintView>,
 }
 
 impl Default for State {
@@ -50,6 +85,70 @@ impl State {
     pub fn new() -> State {
         State {
             rows: vec![String::new()],
+            hint: None,
+        }
+    }
+
+    /// The state from text made by [`State::to_storage`]. Each line is
+    /// cleaned with [`clean_row`] and empty lines are dropped, so text that
+    /// was changed by hand cannot break the page.
+    #[must_use]
+    pub fn from_storage(text: &str) -> State {
+        let mut rows: Vec<String> = text
+            .lines()
+            .map(clean_row)
+            .filter(|row| !row.is_empty())
+            .collect();
+        rows.push(String::new());
+        State { rows, hint: None }
+    }
+
+    /// The non-empty rows, one per line, for local storage.
+    #[must_use]
+    pub fn to_storage(&self) -> String {
+        filled(&self.rows)
+            .map(|(_, row)| row)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The hint to show, if any.
+    #[must_use]
+    pub fn hint(&self) -> Option<&HintView> {
+        self.hint.as_ref()
+    }
+
+    /// The hint button: makes the hint for the non-empty rows.
+    pub fn ask(&mut self, dict: &Dictionary) {
+        let rows: Vec<(usize, &str)> = filled(&self.rows).collect();
+        let words: Vec<&str> = rows.iter().map(|&(_, word)| word).collect();
+        let view = match hint(dict, &words) {
+            Ok(outcome @ Outcome::Hint { position, .. }) => HintView::Hint {
+                word: words.last().copied().unwrap_or_default().to_owned(),
+                marked: position.saturating_sub(1),
+                message: outcome.to_string(),
+            },
+            Ok(outcome @ Outcome::Done) => HintView::Done {
+                message: outcome.to_string(),
+            },
+            Err(error) => HintView::Error {
+                message: error.to_string(),
+                bad_row: error
+                    .index()
+                    .and_then(|index| rows.get(index))
+                    .map(|&(row, _)| row),
+            },
+        };
+        self.hint = Some(view);
+    }
+
+    /// Removes the hint if the non-empty rows are different from `before`.
+    fn forget_hint_if_changed(&mut self, before: &[String]) {
+        if !filled(before)
+            .map(|(_, w)| w)
+            .eq(filled(&self.rows).map(|(_, w)| w))
+        {
+            self.hint = None;
         }
     }
 
@@ -74,10 +173,12 @@ impl State {
     /// Sets the row to the cleaned text. When the row becomes full, the focus
     /// goes to the last row.
     pub fn edit(&mut self, row: usize, text: &str) -> Option<usize> {
+        let before = self.rows.clone();
         let slot = self.rows.get_mut(row)?;
         *slot = clean_row(text);
         let full = slot.len() == MAX_LETTERS;
         self.keep_empty_last_row();
+        self.forget_hint_if_changed(&before);
         full.then(|| self.last())
     }
 
@@ -98,14 +199,18 @@ impl State {
     /// The row lost focus: an empty row that is not the last row is removed.
     pub fn blur(&mut self, row: usize) {
         if row < self.last() && self.rows.get(row).is_some_and(String::is_empty) {
+            let before = self.rows.clone();
             self.rows.remove(row);
+            self.forget_hint_if_changed(&before);
         }
     }
 
     /// Removes the row, unless it is the last row.
     pub fn remove(&mut self, row: usize) {
         if row < self.last() {
+            let before = self.rows.clone();
             self.rows.remove(row);
+            self.forget_hint_if_changed(&before);
         }
     }
 
@@ -114,6 +219,7 @@ impl State {
     /// Else the first word replaces the row, the other words become new rows
     /// after it, and the focus goes to the last row.
     pub fn paste(&mut self, row: usize, text: &str) -> Option<usize> {
+        let before = self.rows.clone();
         let mut words = split_paste(text).into_iter();
         let slot = self.rows.get_mut(row)?;
         let (Some(first), Some(second)) = (words.next(), words.next()) else {
@@ -124,12 +230,14 @@ impl State {
         self.rows
             .splice(after..after, std::iter::once(second).chain(words));
         self.keep_empty_last_row();
+        self.forget_hint_if_changed(&before);
         Some(self.last())
     }
 
     /// Removes all words.
     pub fn clear(&mut self) {
         self.rows = vec![String::new()];
+        self.hint = None;
     }
 }
 
@@ -229,5 +337,145 @@ mod tests {
         s.paste(0, "inch itch");
         s.clear();
         assert_eq!(s.rows(), [""]);
+    }
+
+    fn dict() -> &'static Dictionary {
+        Dictionary::embedded()
+    }
+
+    #[test]
+    fn ask_gives_hint_with_marked_tile() {
+        let mut s = State::new();
+        s.paste(0, "inch itch");
+        s.ask(dict());
+        assert_eq!(
+            s.hint(),
+            Some(&HintView::Hint {
+                word: "ITCH".into(),
+                marked: 0,
+                message: "Change letter 1 to E.".into()
+            })
+        );
+    }
+
+    #[test]
+    fn ask_at_poop_is_done() {
+        let mut s = State::new();
+        s.paste(0, "boop poop");
+        s.ask(dict());
+        assert_eq!(
+            s.hint(),
+            Some(&HintView::Done {
+                message: "You are at POOP. You are done!".into()
+            })
+        );
+    }
+
+    #[test]
+    fn ask_with_no_words_is_error_without_row() {
+        let mut s = State::new();
+        s.ask(dict());
+        assert!(matches!(
+            s.hint(),
+            Some(HintView::Error { bad_row: None, .. })
+        ));
+    }
+
+    #[test]
+    fn error_row_skips_empty_middle_rows() {
+        let mut s = State::new();
+        s.paste(0, "inch etch xqzw");
+        s.edit(1, ""); // rows: INCH, "", XQZW, ""
+        s.ask(dict());
+        assert_eq!(
+            s.hint(),
+            Some(&HintView::Error {
+                message: "\"XQZW\" is not in the word list.".into(),
+                bad_row: Some(2)
+            })
+        );
+    }
+
+    #[test]
+    fn partial_row_is_unknown_word() {
+        let mut s = State::new();
+        s.edit(0, "in");
+        s.ask(dict());
+        assert!(matches!(
+            s.hint(),
+            Some(HintView::Error {
+                bad_row: Some(0),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn bad_pair_marks_second_row() {
+        let mut s = State::new();
+        s.paste(0, "rump foul");
+        s.ask(dict());
+        assert!(matches!(
+            s.hint(),
+            Some(HintView::Error {
+                bad_row: Some(1),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn word_change_removes_hint() {
+        let mut s = State::new();
+        s.paste(0, "inch itch");
+        s.ask(dict());
+        s.edit(1, "itc");
+        assert_eq!(s.hint(), None);
+    }
+
+    #[test]
+    fn filtered_keystroke_and_empty_row_blur_keep_hint() {
+        let mut s = State::new();
+        s.paste(0, "inch itch");
+        s.ask(dict());
+        s.edit(1, "itch7"); // same word after filtering
+        s.blur(2); // last row, nothing removed
+        assert!(s.hint().is_some());
+    }
+
+    #[test]
+    fn clear_and_remove_remove_hint() {
+        let mut s = State::new();
+        s.paste(0, "inch itch");
+        s.ask(dict());
+        s.remove(0);
+        assert_eq!(s.hint(), None);
+        s.ask(dict());
+        s.clear();
+        assert_eq!(s.hint(), None);
+    }
+
+    #[test]
+    fn storage_round_trip_keeps_partial_rows() {
+        let mut s = State::new();
+        s.paste(0, "inch itch");
+        s.edit(2, "et");
+        assert_eq!(s.to_storage(), "INCH\nITCH\nET");
+        assert_eq!(
+            State::from_storage(&s.to_storage()).rows(),
+            ["INCH", "ITCH", "ET", ""]
+        );
+    }
+
+    #[test]
+    fn from_storage_cleans_bad_text() {
+        let s = State::from_storage("in ch\n\n12ab\nabcdefg\n\u{e9}");
+        assert_eq!(s.rows(), ["INCH", "AB", "ABCD", ""]);
+        assert_eq!(s.hint(), None);
+    }
+
+    #[test]
+    fn from_storage_empty_text() {
+        assert_eq!(State::from_storage("").rows(), [""]);
     }
 }
