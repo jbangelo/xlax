@@ -1,0 +1,4 @@
+[build]
+# Relative asset paths, so that the built page works in any folder of a
+# larger site, not only at the site root.
+public_url = "./"
