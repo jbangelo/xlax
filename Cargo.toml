@@ -1,6 +1,6 @@
 [package]
 name = "xlax"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 default-run = "xlax"
 
@@ -8,6 +8,10 @@ default-run = "xlax"
 
 [lints]
 workspace = true
+
+[workspace.package]
+# One version for the library, the CLI and the web page.
+version = "0.1.0"
 
 [workspace]
 members = ["web"]

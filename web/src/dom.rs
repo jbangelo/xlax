@@ -14,7 +14,7 @@ use web_sys::{
 };
 use xlax::dictionary::Dictionary;
 
-use crate::state::{HintView, MAX_LETTERS, State, clean_row};
+use crate::state::{HintView, MAX_LETTERS, State, clean_row, version_label};
 
 /// The local storage key for the words.
 const STORAGE_KEY: &str = "xlax.words";
@@ -53,6 +53,7 @@ pub fn start() -> Result<(), JsValue> {
     let hint = element(&document, "hint")?.dyn_into::<HtmlElement>()?;
     let hint_button = element(&document, "hint-button")?;
     let clear_button = element(&document, "clear-button")?;
+    element(&document, "version")?.set_text_content(Some(&version_label()));
 
     let page = Rc::new(RefCell::new(Page {
         document,

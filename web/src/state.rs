@@ -7,6 +7,13 @@
 use xlax::dictionary::Dictionary;
 use xlax::hint::{Outcome, hint};
 
+/// The version text at the start of the page footer, for example
+/// "v0.1.0 · ".
+#[must_use]
+pub fn version_label() -> String {
+    format!("v{} · ", xlax::VERSION)
+}
+
 /// The number of letters in a word.
 pub const MAX_LETTERS: usize = 4;
 
@@ -502,5 +509,12 @@ mod tests {
                 bad_row: Some(1)
             })
         );
+    }
+
+    #[test]
+    fn version_label_uses_the_shared_workspace_version() {
+        // The page and the library have one version (`[workspace.package]`).
+        assert_eq!(xlax::VERSION, env!("CARGO_PKG_VERSION"));
+        assert_eq!(version_label(), format!("v{} · ", xlax::VERSION));
     }
 }
