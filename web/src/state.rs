@@ -202,6 +202,15 @@ impl State {
             let before = self.rows.clone();
             self.rows.remove(row);
             self.forget_hint_if_changed(&before);
+            // The words did not change, so the hint stays; a red row below
+            // the removed row moved up by one.
+            if let Some(HintView::Error {
+                bad_row: Some(bad), ..
+            }) = &mut self.hint
+                && *bad > row
+            {
+                *bad -= 1;
+            }
         }
     }
 
@@ -477,5 +486,21 @@ mod tests {
     #[test]
     fn from_storage_empty_text() {
         assert_eq!(State::from_storage("").rows(), [""]);
+    }
+
+    #[test]
+    fn blur_above_error_row_moves_red_row_with_it() {
+        let mut s = State::new();
+        s.paste(0, "inch etch xqzw");
+        s.edit(1, ""); // rows: INCH, "", XQZW, ""
+        s.ask(dict());
+        s.blur(1); // rows: INCH, XQZW, ""
+        assert_eq!(
+            s.hint(),
+            Some(&HintView::Error {
+                message: "\"XQZW\" is not in the word list.".into(),
+                bad_row: Some(1)
+            })
+        );
     }
 }

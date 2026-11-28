@@ -14,7 +14,7 @@ use web_sys::{
 };
 use xlaxle::dictionary::Dictionary;
 
-use crate::state::{HintView, MAX_LETTERS, State};
+use crate::state::{HintView, MAX_LETTERS, State, clean_row};
 
 /// The local storage key for the words.
 const STORAGE_KEY: &str = "xlaxle.words";
@@ -155,11 +155,18 @@ fn target_input(event: &Event) -> Option<(HtmlInputElement, usize)> {
 }
 
 fn on_input(page: &mut Page, event: &InputEvent) -> Option<Update> {
-    // While a phone keyboard composes a word, wait for `compositionend`.
+    let (input, row) = target_input(event)?;
+    // While a phone keyboard composes a word, do not change the state or the
+    // input (that breaks the composition); only show the letters in the
+    // tiles. `compositionend` does the edit.
     if event.is_composing() {
+        if let Some(row_element) = input.closest(".wrow").ok().flatten()
+            && let Err(error) = update_tiles(&row_element, &clean_row(&input.value()))
+        {
+            web_sys::console::error_1(&error);
+        }
         return None;
     }
-    let (input, row) = target_input(event)?;
     let focus = page.state.edit(row, &input.value());
     Some(Update { focus })
 }
@@ -387,6 +394,18 @@ fn update_row(
             input.set_value(text);
         }
     }
+    update_tiles(row, text)?;
+    if let Some(remove) = row.query_selector("button.x")? {
+        let remove: HtmlElement = remove.dyn_into()?;
+        remove.set_attribute("data-row", &data_row)?;
+        remove.set_attribute("aria-label", &format!("Remove word {number}"))?;
+        remove.set_hidden(is_last);
+    }
+    Ok(())
+}
+
+/// Shows `text` in the tiles of a row, and marks the tile for the next letter.
+fn update_tiles(row: &Element, text: &str) -> Result<(), JsValue> {
     let tiles = row.query_selector_all(".tile")?;
     let mut letters = text.chars();
     for position in 0..tiles.length() {
@@ -400,12 +419,6 @@ fn update_row(
         tile.set_text_content(letter.as_deref());
         tile.class_list()
             .toggle_with_force("next", position as usize == text.len())?;
-    }
-    if let Some(remove) = row.query_selector("button.x")? {
-        let remove: HtmlElement = remove.dyn_into()?;
-        remove.set_attribute("data-row", &data_row)?;
-        remove.set_attribute("aria-label", &format!("Remove word {number}"))?;
-        remove.set_hidden(is_last);
     }
     Ok(())
 }
