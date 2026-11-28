@@ -54,3 +54,17 @@ fn output_never_shows_next_word() {
     let (_, out, _) = run(&["INCH"]);
     assert!(!out.contains("ITCH"));
 }
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_argument_is_unknown_word() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let output = Command::new(env!("CARGO_BIN_EXE_xlaxle"))
+        .arg(OsStr::from_bytes(b"AB\xffC"))
+        .output()
+        .expect("binary runs");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("is not in the word list."));
+}

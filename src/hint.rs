@@ -18,7 +18,7 @@ pub enum Outcome {
 pub enum HintError {
     /// No words were given.
     NoInput,
-    /// This word (in capital letters) is not in the word list.
+    /// This word (ASCII letters made capital) is not in the word list.
     UnknownWord(String),
     /// These two adjacent words (in capital letters) are not one letter apart.
     NotOneLetterApart(String, String),
@@ -98,7 +98,7 @@ pub fn hint(dict: &Dictionary, words: &[&str]) -> Result<Outcome, HintError> {
     for word in words {
         match dict.get(word) {
             Some((w, _)) => known.push(w),
-            None => return Err(HintError::UnknownWord(word.trim().to_uppercase())),
+            None => return Err(HintError::UnknownWord(word.trim().to_ascii_uppercase())),
         }
     }
     let Some(&last) = known.last() else {
@@ -232,6 +232,15 @@ mod tests {
         assert_eq!(
             hint(&d, &["CAFÉ"]),
             Err(HintError::UnknownWord("CAFÉ".into()))
+        );
+    }
+
+    #[test]
+    fn hint_rejects_non_ascii_lookalike() {
+        let d = Dictionary::embedded();
+        assert_eq!(
+            hint(&d, &["\u{131}nch"]),
+            Err(HintError::UnknownWord("\u{131}NCH".into()))
         );
     }
 

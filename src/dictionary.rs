@@ -53,8 +53,15 @@ impl Dictionary {
     }
 
     /// The stored word and its steps. The input is trimmed and made capital.
+    ///
+    /// Input that is not ASCII is never found. (Unicode uppercase changes some
+    /// non-ASCII letters into ASCII ones, for example the dotless i into I.)
     pub fn get(&self, word: &str) -> Option<(&'static str, u8)> {
-        let key = word.trim().to_uppercase();
+        let word = word.trim();
+        if !word.is_ascii() {
+            return None;
+        }
+        let key = word.to_ascii_uppercase();
         self.steps
             .get_key_value(key.as_str())
             .map(|(&w, &s)| (w, s))
@@ -110,6 +117,15 @@ mod tests {
         let d = Dictionary::embedded();
         assert_eq!(d.steps("XQZW"), None);
         assert_eq!(d.steps("CAFÉ"), None);
+    }
+
+    #[test]
+    fn non_ascii_lookalikes_are_unknown() {
+        let d = Dictionary::embedded();
+        // Unicode uppercase changes these into ASCII words (INCH, SOUP, PUFF).
+        assert_eq!(d.get("\u{131}nch"), None); // dotless i
+        assert_eq!(d.get("\u{17f}oup"), None); // long s
+        assert_eq!(d.get("pu\u{fb00}"), None); // "ff" ligature
     }
 
     #[test]

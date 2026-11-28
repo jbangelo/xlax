@@ -8,7 +8,12 @@ use xlaxle::hint::{HintError, hint};
 const USAGE: &str = "Usage: xlaxle WORD [WORD ...]";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // `args_os` does not panic on arguments that are not UTF-8; such a word
+    // becomes an unknown word.
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     let words: Vec<&str> = args
         .iter()
         .flat_map(|arg| arg.split(|c: char| c.is_whitespace() || c == ','))
