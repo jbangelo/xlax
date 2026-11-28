@@ -14,15 +14,15 @@
   --focus-ring: #cddcfa;
   --button-bg: #3b6fd8;
   --button-text: #fff;
-  --ok-bg: #e7f6ea;
-  --ok-text: #1d6b2f;
+  --ok-bg: #f3e8dc;
+  --ok-text: #6b4423;
   --done-bg: #fff4d6;
   --done-text: #7a5600;
   --err-bg: #fdeaea;
   --err-text: #9b1c1c;
   --bad-border: #d33;
   --bad-bg: #fff5f5;
-  --marked-bg: #1d6b2f;
+  --marked-bg: #7a4a26;
   --marked-text: #fff;
 }
 
@@ -41,15 +41,15 @@
     --focus-ring: #2a3d66;
     --button-bg: #3b6fd8;
     --button-text: #fff;
-    --ok-bg: #14301c;
-    --ok-text: #9fe0b0;
+    --ok-bg: #2e2117;
+    --ok-text: #e6c7a6;
     --done-bg: #3a2f0f;
     --done-text: #f0d48a;
     --err-bg: #3a1515;
     --err-text: #f5a3a3;
     --bad-border: #e05555;
     --bad-bg: #2a1414;
-    --marked-bg: #24803d;
+    --marked-bg: #8b5a30;
     --marked-text: #fff;
   }
 }
