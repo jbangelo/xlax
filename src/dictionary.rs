@@ -55,7 +55,9 @@ impl Dictionary {
     /// The stored word and its steps. The input is trimmed and made capital.
     pub fn get(&self, word: &str) -> Option<(&'static str, u8)> {
         let key = word.trim().to_uppercase();
-        self.steps.get_key_value(key.as_str()).map(|(&w, &s)| (w, s))
+        self.steps
+            .get_key_value(key.as_str())
+            .map(|(&w, &s)| (w, s))
     }
 
     /// The steps from `word` to POOP. The input is trimmed and made capital.
