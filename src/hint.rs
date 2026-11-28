@@ -65,6 +65,7 @@ fn different_positions(a: &str, b: &str) -> Option<Vec<usize>> {
 
 /// The alphabetically first word that is one letter different from `word`
 /// and one step nearer to POOP. `None` for POOP or an unknown word.
+#[must_use]
 pub fn best_move(dict: &Dictionary, word: &str) -> Option<&'static str> {
     let (word, steps) = dict.get(word)?;
     let target = steps.checked_sub(1)?;
@@ -93,6 +94,19 @@ pub fn best_move(dict: &Dictionary, word: &str) -> Option<&'static str> {
 ///
 /// The words are trimmed and made capital. Only the last word decides the
 /// hint; the earlier words are checked to be valid one-letter steps.
+///
+/// # Errors
+///
+/// - [`HintError::NoInput`] if `words` is empty.
+/// - [`HintError::UnknownWord`] for the first word that is not in `dict`.
+/// - [`HintError::NotOneLetterApart`] for the first pair of adjacent words
+///   that are not different in exactly one letter.
+///
+/// # Panics
+///
+/// Panics if the last word is not POOP and has no best move. This cannot
+/// occur with [`Dictionary::embedded`]; a test checks that every word in it
+/// has a best move.
 pub fn hint(dict: &Dictionary, words: &[&str]) -> Result<Outcome, HintError> {
     let mut known: Vec<&'static str> = Vec::with_capacity(words.len());
     for word in words {

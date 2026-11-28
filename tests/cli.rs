@@ -37,7 +37,7 @@ fn done_at_poop() {
 fn unknown_word_exits_1() {
     let (code, out, err) = run(&["XQZW"]);
     assert_eq!(code, 1);
-    assert!(out.is_empty());
+    assert_eq!(out, "");
     assert_eq!(err.trim(), "\"XQZW\" is not in the word list.");
 }
 

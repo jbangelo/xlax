@@ -22,6 +22,7 @@ impl Dictionary {
     /// Panics with the line number if a line is not `WORD,steps`, or if WORD is
     /// not four capital ASCII letters. Lookups make the input capital, so a
     /// lowercase key could never match.
+    #[must_use]
     pub fn from_csv(csv: &'static str) -> Dictionary {
         let mut steps = HashMap::new();
         for (index, line) in csv.lines().enumerate() {
@@ -48,6 +49,7 @@ impl Dictionary {
     }
 
     /// The word list compiled into the program.
+    #[must_use]
     pub fn embedded() -> Dictionary {
         Dictionary::from_csv(WORDS_CSV)
     }
@@ -56,6 +58,7 @@ impl Dictionary {
     ///
     /// Input that is not ASCII is never found. (Unicode uppercase changes some
     /// non-ASCII letters into ASCII ones, for example the dotless i into I.)
+    #[must_use]
     pub fn get(&self, word: &str) -> Option<(&'static str, u8)> {
         let word = word.trim();
         if !word.is_ascii() {
@@ -68,16 +71,19 @@ impl Dictionary {
     }
 
     /// The steps from `word` to POOP. The input is trimmed and made capital.
+    #[must_use]
     pub fn steps(&self, word: &str) -> Option<u8> {
         self.get(word).map(|(_, s)| s)
     }
 
     /// The number of words.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.steps.len()
     }
 
     /// True if there are no words.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.steps.is_empty()
     }
@@ -145,12 +151,12 @@ mod tests {
     #[test]
     #[should_panic(expected = "line 2")]
     fn from_csv_rejects_lowercase_word() {
-        Dictionary::from_csv("POOP,0\nboop,1\n");
+        let _ = Dictionary::from_csv("POOP,0\nboop,1\n");
     }
 
     #[test]
     #[should_panic(expected = "line 1")]
     fn from_csv_rejects_bad_line() {
-        Dictionary::from_csv("POOP\n");
+        let _ = Dictionary::from_csv("POOP\n");
     }
 }
