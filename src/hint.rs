@@ -18,10 +18,34 @@ pub enum Outcome {
 pub enum HintError {
     /// No words were given.
     NoInput,
-    /// This word (ASCII letters made capital) is not in the word list.
-    UnknownWord(String),
-    /// These two adjacent words (in capital letters) are not one letter apart.
-    NotOneLetterApart(String, String),
+    /// The word at `index` (ASCII letters made capital) is not in the word
+    /// list.
+    UnknownWord { index: usize, word: String },
+    /// The words at `index - 1` and `index` (in capital letters) are not one
+    /// letter apart.
+    NotOneLetterApart {
+        index: usize,
+        first: String,
+        second: String,
+    },
+    /// The word at `index` is not POOP and has no move nearer to POOP. This
+    /// cannot occur with [`Dictionary::embedded`].
+    NoBestMove { index: usize, word: String },
+}
+
+impl HintError {
+    /// The 0-based index of the bad word in the words given to [`hint`]. For
+    /// [`HintError::NotOneLetterApart`], the second word of the pair. `None`
+    /// for [`HintError::NoInput`].
+    #[must_use]
+    pub fn index(&self) -> Option<usize> {
+        match self {
+            HintError::NoInput => None,
+            HintError::UnknownWord { index, .. }
+            | HintError::NotOneLetterApart { index, .. }
+            | HintError::NoBestMove { index, .. } => Some(*index),
+        }
+    }
 }
 
 impl fmt::Display for Outcome {
@@ -42,10 +66,13 @@ impl fmt::Display for HintError {
                 f,
                 "Give the words you have played, from the start word to your current word."
             ),
-            HintError::UnknownWord(w) => write!(f, "\"{w}\" is not in the word list."),
-            HintError::NotOneLetterApart(a, b) => {
-                write!(f, "\"{a}\" and \"{b}\" are not one letter apart.")
+            HintError::UnknownWord { word, .. } => {
+                write!(f, "\"{word}\" is not in the word list.")
             }
+            HintError::NotOneLetterApart { first, second, .. } => {
+                write!(f, "\"{first}\" and \"{second}\" are not one letter apart.")
+            }
+            HintError::NoBestMove { word, .. } => write!(f, "\"{word}\" has no route to POOP."),
         }
     }
 }
@@ -108,38 +135,47 @@ pub fn best_move(dict: &Dictionary, word: &str) -> Option<&'static str> {
 /// - [`HintError::UnknownWord`] for the first word that is not in `dict`.
 /// - [`HintError::NotOneLetterApart`] for the first pair of adjacent words
 ///   that are not different in exactly one letter.
-///
-/// # Panics
-///
-/// Panics if the last word is not POOP and has no best move. This cannot
-/// occur with [`Dictionary::embedded`]; a test checks that every word in it
-/// has a best move.
+/// - [`HintError::NoBestMove`] if the last word is not POOP and has no move
+///   nearer to POOP. This cannot occur with [`Dictionary::embedded`]; a test
+///   checks that every word in it has a best move.
 pub fn hint(dict: &Dictionary, words: &[&str]) -> Result<Outcome, HintError> {
     let mut known: Vec<&'static str> = Vec::with_capacity(words.len());
-    for word in words {
+    for (index, word) in words.iter().enumerate() {
         match dict.get(word) {
             Some((w, _)) => known.push(w),
-            None => return Err(HintError::UnknownWord(word.trim().to_ascii_uppercase())),
+            None => {
+                return Err(HintError::UnknownWord {
+                    index,
+                    word: word.trim().to_ascii_uppercase(),
+                });
+            }
         }
     }
     let Some(&last) = known.last() else {
         return Err(HintError::NoInput);
     };
-    for pair in known.windows(2) {
-        if single_difference(pair[0], pair[1]).is_none() {
-            return Err(HintError::NotOneLetterApart(pair[0].into(), pair[1].into()));
+    for (index, (&first, &second)) in known.iter().zip(known.iter().skip(1)).enumerate() {
+        if single_difference(first, second).is_none() {
+            return Err(HintError::NotOneLetterApart {
+                index: index + 1,
+                first: first.into(),
+                second: second.into(),
+            });
         }
     }
     if last == "POOP" {
         return Ok(Outcome::Done);
     }
-    let next = best_move(dict, last)
-        .expect("every word other than POOP has a best move (checked by tests)");
-    let position = single_difference(last, next).expect("a best move is one letter different");
-    let letter = char::from(next.as_bytes()[position]);
+    let no_best_move = || HintError::NoBestMove {
+        index: known.len() - 1,
+        word: last.into(),
+    };
+    let next = best_move(dict, last).ok_or_else(no_best_move)?;
+    let position = single_difference(last, next).ok_or_else(no_best_move)?;
+    let letter = next.as_bytes().get(position).ok_or_else(no_best_move)?;
     Ok(Outcome::Hint {
         position: position + 1,
-        letter,
+        letter: char::from(*letter),
     })
 }
 
@@ -151,21 +187,21 @@ mod tests {
     #[test]
     fn best_move_single_option() {
         let d = Dictionary::embedded();
-        assert_eq!(best_move(&d, "INCH"), Some("ITCH"));
+        assert_eq!(best_move(d, "INCH"), Some("ITCH"));
     }
 
     #[test]
     fn best_move_tie_is_alphabetical() {
         let d = Dictionary::embedded();
         // RUMP (3) -> PUMP or ROMP (both 2); PUMP is first.
-        assert_eq!(best_move(&d, "RUMP"), Some("PUMP"));
+        assert_eq!(best_move(d, "RUMP"), Some("PUMP"));
     }
 
     #[test]
     fn best_move_none_for_poop_and_unknown() {
         let d = Dictionary::embedded();
-        assert_eq!(best_move(&d, "POOP"), None);
-        assert_eq!(best_move(&d, "XQZW"), None);
+        assert_eq!(best_move(d, "POOP"), None);
+        assert_eq!(best_move(d, "XQZW"), None);
     }
 
     #[test]
@@ -173,7 +209,7 @@ mod tests {
         let d = Dictionary::embedded();
         for (w, s) in d.words() {
             if s > 0 {
-                assert!(best_move(&d, w).is_some(), "{w} has no best move");
+                assert!(best_move(d, w).is_some(), "{w} has no best move");
             }
         }
     }
@@ -182,7 +218,7 @@ mod tests {
     fn hint_single_word() {
         let d = Dictionary::embedded();
         assert_eq!(
-            hint(&d, &["INCH"]),
+            hint(d, &["INCH"]),
             Ok(Outcome::Hint {
                 position: 2,
                 letter: 'T'
@@ -195,7 +231,7 @@ mod tests {
         let d = Dictionary::embedded();
         // FOUR -> POUR; POUR (2) -> POOR.
         assert_eq!(
-            hint(&d, &["FOUR", "POUR"]),
+            hint(d, &["FOUR", "POUR"]),
             Ok(Outcome::Hint {
                 position: 3,
                 letter: 'O'
@@ -208,7 +244,7 @@ mod tests {
         let d = Dictionary::embedded();
         // RUMP -> ROMP is valid but not best; hint comes from ROMP -> POMP.
         assert_eq!(
-            hint(&d, &["RUMP", "ROMP"]),
+            hint(d, &["RUMP", "ROMP"]),
             Ok(Outcome::Hint {
                 position: 1,
                 letter: 'P'
@@ -219,35 +255,44 @@ mod tests {
     #[test]
     fn hint_ignores_case_and_spaces() {
         let d = Dictionary::embedded();
-        assert_eq!(hint(&d, &[" inch", "Itch "]), hint(&d, &["INCH", "ITCH"]));
+        assert_eq!(hint(d, &[" inch", "Itch "]), hint(d, &["INCH", "ITCH"]));
     }
 
     #[test]
     fn hint_done_at_poop() {
         let d = Dictionary::embedded();
-        assert_eq!(hint(&d, &["BOOP", "POOP"]), Ok(Outcome::Done));
+        assert_eq!(hint(d, &["BOOP", "POOP"]), Ok(Outcome::Done));
     }
 
     #[test]
     fn hint_no_input() {
         let d = Dictionary::embedded();
-        assert_eq!(hint(&d, &[]), Err(HintError::NoInput));
+        assert_eq!(hint(d, &[]), Err(HintError::NoInput));
     }
 
     #[test]
     fn hint_unknown_word() {
         let d = Dictionary::embedded();
         assert_eq!(
-            hint(&d, &["FOUR", "xqzw"]),
-            Err(HintError::UnknownWord("XQZW".into()))
+            hint(d, &["FOUR", "xqzw"]),
+            Err(HintError::UnknownWord {
+                index: 1,
+                word: "XQZW".into()
+            })
         );
         assert_eq!(
-            hint(&d, &["CARTS"]),
-            Err(HintError::UnknownWord("CARTS".into()))
+            hint(d, &["CARTS"]),
+            Err(HintError::UnknownWord {
+                index: 0,
+                word: "CARTS".into()
+            })
         );
         assert_eq!(
-            hint(&d, &["CAFÉ"]),
-            Err(HintError::UnknownWord("CAFÉ".into()))
+            hint(d, &["CAFÉ"]),
+            Err(HintError::UnknownWord {
+                index: 0,
+                word: "CAFÉ".into()
+            })
         );
     }
 
@@ -255,8 +300,11 @@ mod tests {
     fn hint_rejects_non_ascii_lookalike() {
         let d = Dictionary::embedded();
         assert_eq!(
-            hint(&d, &["\u{131}nch"]),
-            Err(HintError::UnknownWord("\u{131}NCH".into()))
+            hint(d, &["\u{131}nch"]),
+            Err(HintError::UnknownWord {
+                index: 0,
+                word: "\u{131}NCH".into()
+            })
         );
     }
 
@@ -264,12 +312,20 @@ mod tests {
     fn hint_not_one_letter_apart() {
         let d = Dictionary::embedded();
         assert_eq!(
-            hint(&d, &["RUMP", "FOUL"]),
-            Err(HintError::NotOneLetterApart("RUMP".into(), "FOUL".into()))
+            hint(d, &["RUMP", "FOUL"]),
+            Err(HintError::NotOneLetterApart {
+                index: 1,
+                first: "RUMP".into(),
+                second: "FOUL".into()
+            })
         );
         assert_eq!(
-            hint(&d, &["RUMP", "RUMP"]),
-            Err(HintError::NotOneLetterApart("RUMP".into(), "RUMP".into()))
+            hint(d, &["RUMP", "RUMP"]),
+            Err(HintError::NotOneLetterApart {
+                index: 1,
+                first: "RUMP".into(),
+                second: "RUMP".into()
+            })
         );
     }
 
@@ -285,12 +341,75 @@ mod tests {
             "Change letter 2 to T."
         );
         assert_eq!(
-            HintError::UnknownWord("XQZW".into()).to_string(),
+            HintError::UnknownWord {
+                index: 0,
+                word: "XQZW".into()
+            }
+            .to_string(),
             "\"XQZW\" is not in the word list."
         );
         assert_eq!(
-            HintError::NotOneLetterApart("RUMP".into(), "FOUL".into()).to_string(),
+            HintError::NotOneLetterApart {
+                index: 1,
+                first: "RUMP".into(),
+                second: "FOUL".into()
+            }
+            .to_string(),
             "\"RUMP\" and \"FOUL\" are not one letter apart."
+        );
+    }
+
+    #[test]
+    fn hint_dead_end_word_is_error_not_panic() {
+        let d = Dictionary::from_csv("POOP,0\nCART,3\n");
+        assert_eq!(
+            hint(&d, &["CART"]),
+            Err(HintError::NoBestMove {
+                index: 0,
+                word: "CART".into()
+            })
+        );
+    }
+
+    #[test]
+    fn error_index() {
+        assert_eq!(HintError::NoInput.index(), None);
+        assert_eq!(
+            HintError::UnknownWord {
+                index: 3,
+                word: "X".into()
+            }
+            .index(),
+            Some(3)
+        );
+        assert_eq!(
+            HintError::NotOneLetterApart {
+                index: 2,
+                first: "A".into(),
+                second: "B".into()
+            }
+            .index(),
+            Some(2)
+        );
+        assert_eq!(
+            HintError::NoBestMove {
+                index: 1,
+                word: "X".into()
+            }
+            .index(),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn no_best_move_message() {
+        assert_eq!(
+            HintError::NoBestMove {
+                index: 0,
+                word: "CART".into()
+            }
+            .to_string(),
+            "\"CART\" has no route to POOP."
         );
     }
 }

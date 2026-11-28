@@ -1,6 +1,7 @@
 //! The word list: each word and its minimum number of steps to POOP.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 /// The number of letters in each word.
 pub(crate) const WORD_LEN: usize = 4;
@@ -55,10 +56,12 @@ impl Dictionary {
         Dictionary { steps }
     }
 
-    /// The word list compiled into the program.
+    /// The word list compiled into the program. It is parsed one time, at
+    /// the first call.
     #[must_use]
-    pub fn embedded() -> Dictionary {
-        Dictionary::from_csv(WORDS_CSV)
+    pub fn embedded() -> &'static Dictionary {
+        static EMBEDDED: LazyLock<Dictionary> = LazyLock::new(|| Dictionary::from_csv(WORDS_CSV));
+        &EMBEDDED
     }
 
     /// The stored word and its steps. The input is trimmed and made capital.
@@ -115,6 +118,11 @@ impl Dictionary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_is_built_once() {
+        assert!(std::ptr::eq(Dictionary::embedded(), Dictionary::embedded()));
+    }
 
     #[test]
     fn embedded_has_all_words() {

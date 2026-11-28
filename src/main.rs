@@ -20,7 +20,7 @@ fn main() -> ExitCode {
         .filter(|word| !word.is_empty())
         .collect();
 
-    match hint(&Dictionary::embedded(), &words) {
+    match hint(Dictionary::embedded(), &words) {
         Ok(outcome) => {
             println!("{outcome}");
             ExitCode::SUCCESS
