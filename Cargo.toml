@@ -11,7 +11,7 @@ workspace = true
 
 [workspace.package]
 # One version for the library, the CLI and the web page.
-version = "0.1.0"
+version = "1.0.0"
 
 [workspace]
 members = ["web"]
