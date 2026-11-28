@@ -4,8 +4,8 @@
 //! indexes come from the page and are not trusted: an index out of range does
 //! nothing.
 
-use xlaxle::dictionary::Dictionary;
-use xlaxle::hint::{Outcome, hint};
+use xlax::dictionary::Dictionary;
+use xlax::hint::{Outcome, hint};
 
 /// The number of letters in a word.
 pub const MAX_LETTERS: usize = 4;

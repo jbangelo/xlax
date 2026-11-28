@@ -1,4 +1,4 @@
-# xlaxle
+# xlax
 
 A small hint helper for [Poople](https://poople.io), the daily word-ladder
 game. You change one letter at a time to get from a four-letter start word to
@@ -32,7 +32,7 @@ cargo clippy --all-targets -- -D warnings                    # clippy::pedantic 
 cargo clippy -p web --target wasm32-unknown-unknown -- -D warnings
 ```
 
-- `src/`: the `xlaxle` library (word list and hint logic).
+- `src/`: the `xlax` library (word list and hint logic).
 - `web/src/state.rs`: the page logic, in pure Rust, tested with `cargo test`.
 - `web/src/dom.rs`: the browser layer (`web-sys`).
 

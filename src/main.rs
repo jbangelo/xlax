@@ -1,11 +1,11 @@
-//! Command-line hint tool: `xlaxle WORD [WORD ...]`.
+//! Command-line hint tool: `xlax WORD [WORD ...]`.
 
 use std::process::ExitCode;
 
-use xlaxle::dictionary::Dictionary;
-use xlaxle::hint::{HintError, hint};
+use xlax::dictionary::Dictionary;
+use xlax::hint::{HintError, hint};
 
-const USAGE: &str = "Usage: xlaxle WORD [WORD ...]";
+const USAGE: &str = "Usage: xlax WORD [WORD ...]";
 
 fn main() -> ExitCode {
     // `args_os` does not panic on arguments that are not UTF-8; such a word

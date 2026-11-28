@@ -2,7 +2,7 @@ use std::process::Command;
 
 /// Runs the binary and returns the exit code, stdout and stderr.
 fn run(args: &[&str]) -> (i32, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_xlaxle"))
+    let output = Command::new(env!("CARGO_BIN_EXE_xlax"))
         .args(args)
         .output()
         .expect("binary runs");
@@ -45,7 +45,7 @@ fn unknown_word_exits_1() {
 fn no_input_shows_usage_and_exits_2() {
     let (code, _, err) = run(&[]);
     assert_eq!(code, 2);
-    assert!(err.contains("Usage: xlaxle WORD [WORD ...]"));
+    assert!(err.contains("Usage: xlax WORD [WORD ...]"));
 }
 
 #[test]
@@ -61,7 +61,7 @@ fn non_utf8_argument_is_unknown_word() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
-    let output = Command::new(env!("CARGO_BIN_EXE_xlaxle"))
+    let output = Command::new(env!("CARGO_BIN_EXE_xlax"))
         .arg(OsStr::from_bytes(b"AB\xffC"))
         .output()
         .expect("binary runs");

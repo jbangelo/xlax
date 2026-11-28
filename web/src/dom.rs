@@ -12,12 +12,12 @@ use web_sys::{
     ClipboardEvent, Document, Element, Event, EventTarget, FocusEvent, HtmlElement,
     HtmlInputElement, InputEvent, KeyboardEvent, Storage,
 };
-use xlaxle::dictionary::Dictionary;
+use xlax::dictionary::Dictionary;
 
 use crate::state::{HintView, MAX_LETTERS, State, clean_row};
 
 /// The local storage key for the words.
-const STORAGE_KEY: &str = "xlaxle.words";
+const STORAGE_KEY: &str = "xlax.words";
 
 /// What a handler changed: the page must be saved and drawn again, and
 /// optionally a row must get the focus.

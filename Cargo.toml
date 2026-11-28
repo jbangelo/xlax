@@ -1,8 +1,8 @@
 [package]
-name = "xlaxle"
+name = "xlax"
 version = "0.1.0"
 edition = "2024"
-default-run = "xlaxle"
+default-run = "xlax"
 
 [dependencies]
 

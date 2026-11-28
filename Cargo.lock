@@ -163,7 +163,7 @@ dependencies = [
  "console_error_panic_hook",
  "wasm-bindgen",
  "web-sys",
- "xlaxle",
+ "xlax",
 ]
 
 [[package]]
@@ -177,5 +177,5 @@ dependencies = [
 ]
 
 [[package]]
-name = "xlaxle"
+name = "xlax"
 version = "0.1.0"
